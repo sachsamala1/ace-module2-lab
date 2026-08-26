@@ -21,6 +21,44 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function safeEval (code: string): any {
+  const trimmed = code.trim()
+
+  if (trimmed === 'true') return true
+  if (trimmed === 'false') return false
+  if (trimmed === 'null') return null
+  if (trimmed === 'undefined') return undefined
+
+  // Case 1: Simple integer or float
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    return Number(trimmed)
+  }
+
+  // Case 2: Double-quoted string literal
+  if (/^"([^"\\]|\\.)*"$/.test(trimmed)) {
+    return eval(trimmed) // eslint-disable-line no-eval
+  }
+
+  // Case 3: Single-quoted string literal
+  if (/^'([^'\\]|\\.)*'$/.test(trimmed)) {
+    return eval(trimmed) // eslint-disable-line no-eval
+  }
+
+  // Case 4: Backtick-quoted string literal (without interpolation)
+  if (/^`([^`\\]|\\.)*`$/.test(trimmed)) {
+    if (!trimmed.includes('${')) {
+      return eval(trimmed) // eslint-disable-line no-eval
+    }
+  }
+
+  // Case 5: Simple arithmetic expression (only numbers, spaces, and +, -, *, /, %, (, ))
+  if (/^[0-9+\-*/%()\s]+$/.test(trimmed)) {
+    return eval(trimmed) // eslint-disable-line no-eval
+  }
+
+  throw new Error('Unsafe expression detected')
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -58,7 +96,7 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        username = safeEval(code)
       } catch (err) {
         username = '\\' + username
       }
